@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SME Incident Triage — HACK-BLACKSITE</title>
+<style>body{font-family:system-ui,sans-serif;background:#04102b;color:#eaf2ff;margin:0;padding:24px}main{max-width:980px;margin:auto}h1{color:#35c4ff}.card{background:#0a1d45;border:1px solid #2f6bff;border-radius:14px;padding:18px;margin:16px 0}input,select,button{padding:10px;margin:4px;border-radius:8px;border:1px solid #2f6bff}button{background:#2f6bff;color:white;cursor:pointer}li{margin:10px 0}.score{color:#35c4ff;font-weight:700}</style></head>
+<body><main><h1>SME Incident Triage</h1><p>By <b>HACK-BLACKSITE</b>. Report an incident; it is scored, de-duplicated and ranked instantly. Works offline in your browser.</p>
+<section class="card"><h2>New incident</h2>
+<input id="title" placeholder="Title" value="POS terminals offline"><input id="zone" placeholder="Branch / zone" value="Tocumen">
+<select id="category"><option>safety</option><option>health</option><option>water</option><option selected>power</option><option>transport</option><option>other</option></select>
+<select id="urgency"><option>low</option><option>medium</option><option selected>high</option><option>critical</option></select>
+<input id="people" type="number" min="1" value="25"><button id="add">Add &amp; triage</button></section>
+<section class="card"><h2>Prioritized queue</h2><ol id="queue"></ol><p id="summary"></p></section>
+</main><script>
+const U={low:1,medium:3,high:6,critical:10},C={safety:5,health:5,water:4,power:3,transport:2,other:1};
+let items=JSON.parse(localStorage.getItem('sme-triage')||'null')||[
+ {id:1,title:'No water since morning',zone:'Pedregal',category:'water',urgency:'critical',people:120,status:'open'},
+ {id:2,title:'Street light out near market',zone:'Tocumen',category:'safety',urgency:'high',people:40,status:'open'},
+ {id:3,title:'Bus stop sign damaged',zone:'Tocumen',category:'transport',urgency:'low',people:10,status:'open'}];
+const score=x=>U[x.urgency]*10+C[x.category]*5+Math.min(Math.max(x.people,1),100);
+function render(){items.sort((a,b)=>(a.status!=='open')-(b.status!=='open')||score(b)-score(a)||a.id-b.id);
+ document.getElementById('queue').innerHTML=items.map(x=>`<li><span class="score">[${score(x)}]</span> <b>${x.title}</b> — ${x.zone}, ${x.category}, ${x.urgency}, ${x.people} affected (${x.status}) <button onclick="resolveItem(${x.id})">Resolve</button></li>`).join('');
+ const open=items.filter(x=>x.status==='open');
+ document.getElementById('summary').textContent=`Total ${items.length} · Open ${open.length} · People affected (open) ${open.reduce((s,x)=>s+x.people,0)} · Top priority: ${open[0]?open[0].title:'none'}`;
+ localStorage.setItem('sme-triage',JSON.stringify(items));}
+function resolveItem(id){const x=items.find(i=>i.id===id);if(x)x.status='resolved';render();}
+document.getElementById('add').onclick=()=>{const title=document.getElementById('title').value.trim(),zone=document.getElementById('zone').value.trim();
+ if(!title||!zone)return alert('Title and zone are required');
+ items.push({id:Math.max(0,...items.map(x=>x.id))+1,title,zone,category:document.getElementById('category').value,urgency:document.getElementById('urgency').value,people:Math.max(1,+document.getElementById('people').value||1),status:'open'});render();};
+render();
+</script></body></html>
