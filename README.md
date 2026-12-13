@@ -69,7 +69,7 @@ Or use the [live demo](https://hack-blacksite.github.io/sme-incident-triage/) ho
 4. Add a report titled `<b>test</b>`: it is displayed literally as text, not rendered as bold HTML.
 5. Resolve an incident, reload the page: it stays resolved at the bottom of the queue and can be reopened.
 6. Try to submit with an empty title: the form refuses and asks for the missing field.
-7. Click "Reset sample data" and confirm: the queue returns to the 3 sample incidents.
+7. Click "Reset sample data", then "Click again to confirm reset": the queue returns to the 3 sample incidents.
 
 ## Project structure
 
