@@ -1,28 +1,318 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SME Incident Triage by HACK-BLACKSITE: a single-file, offline-first prototype that scores, de-duplicates and ranks incident reports for small teams.">
+<meta name="theme-color" content="#04102b">
 <title>SME Incident Triage — HACK-BLACKSITE</title>
-<style>body{font-family:system-ui,sans-serif;background:#04102b;color:#eaf2ff;margin:0;padding:24px}main{max-width:980px;margin:auto}h1{color:#35c4ff}.card{background:#0a1d45;border:1px solid #2f6bff;border-radius:14px;padding:18px;margin:16px 0}input,select,button{padding:10px;margin:4px;border-radius:8px;border:1px solid #2f6bff}button{background:#2f6bff;color:white;cursor:pointer}li{margin:10px 0}.score{color:#35c4ff;font-weight:700}</style></head>
-<body><main><h1>SME Incident Triage</h1><p>By <b>HACK-BLACKSITE</b>. Report an incident; it is scored, de-duplicated and ranked instantly. Works offline in your browser.</p>
-<section class="card"><h2>New incident</h2>
-<input id="title" placeholder="Title" value="POS terminals offline"><input id="zone" placeholder="Branch / zone" value="Tocumen">
-<select id="category"><option>safety</option><option>health</option><option>water</option><option selected>power</option><option>transport</option><option>other</option></select>
-<select id="urgency"><option>low</option><option>medium</option><option selected>high</option><option>critical</option></select>
-<input id="people" type="number" min="1" value="25"><button id="add">Add &amp; triage</button></section>
-<section class="card"><h2>Prioritized queue</h2><ol id="queue"></ol><p id="summary"></p></section>
-</main><script>
-const U={low:1,medium:3,high:6,critical:10},C={safety:5,health:5,water:4,power:3,transport:2,other:1};
-let items=JSON.parse(localStorage.getItem('sme-triage')||'null')||[
- {id:1,title:'No water since morning',zone:'Pedregal',category:'water',urgency:'critical',people:120,status:'open'},
- {id:2,title:'Street light out near market',zone:'Tocumen',category:'safety',urgency:'high',people:40,status:'open'},
- {id:3,title:'Bus stop sign damaged',zone:'Tocumen',category:'transport',urgency:'low',people:10,status:'open'}];
-const score=x=>U[x.urgency]*10+C[x.category]*5+Math.min(Math.max(x.people,1),100);
-function render(){items.sort((a,b)=>(a.status!=='open')-(b.status!=='open')||score(b)-score(a)||a.id-b.id);
- document.getElementById('queue').innerHTML=items.map(x=>`<li><span class="score">[${score(x)}]</span> <b>${x.title}</b> — ${x.zone}, ${x.category}, ${x.urgency}, ${x.people} affected (${x.status}) <button onclick="resolveItem(${x.id})">Resolve</button></li>`).join('');
- const open=items.filter(x=>x.status==='open');
- document.getElementById('summary').textContent=`Total ${items.length} · Open ${open.length} · People affected (open) ${open.reduce((s,x)=>s+x.people,0)} · Top priority: ${open[0]?open[0].title:'none'}`;
- localStorage.setItem('sme-triage',JSON.stringify(items));}
-function resolveItem(id){const x=items.find(i=>i.id===id);if(x)x.status='resolved';render();}
-document.getElementById('add').onclick=()=>{const title=document.getElementById('title').value.trim(),zone=document.getElementById('zone').value.trim();
- if(!title||!zone)return alert('Title and zone are required');
- items.push({id:Math.max(0,...items.map(x=>x.id))+1,title,zone,category:document.getElementById('category').value,urgency:document.getElementById('urgency').value,people:Math.max(1,+document.getElementById('people').value||1),status:'open'});render();};
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9A%A8%3C/text%3E%3C/svg%3E">
+<style>
+  :root{color-scheme:dark;--bg:#04102b;--card:#0a1f45;--line:#2a4a86;--text:#eaf2ff;--muted:#b9cdf2;--accent:#35c759}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);margin:0;padding:24px;line-height:1.45}
+  main{max-width:980px;margin:auto}
+  h1{margin:0 0 4px;font-size:clamp(1.7rem,4vw,2.4rem)}
+  h2{margin:0 0 14px;font-size:1.2rem}
+  p{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:16px 0}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .stat b{display:block;font-size:1.45rem}
+  .stat span{color:var(--muted);font-size:.9rem}
+  form .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  label{display:block;font-weight:600;font-size:.92rem}
+  input,select{display:block;width:100%;margin-top:6px;padding:10px;border-radius:9px;border:1px solid var(--line);background:#061737;color:var(--text);font:inherit;font-weight:400}
+  button{padding:10px 16px;border:0;border-radius:9px;background:var(--accent);color:#04150a;font:inherit;font-weight:700;cursor:pointer}
+  button.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.small{padding:7px 12px;font-size:.9rem}
+  button:hover{filter:brightness(1.08)}
+  :focus-visible{outline:3px solid #7cc4ff;outline-offset:2px}
+  .hint{min-height:1.4em;margin:10px 0 0;font-size:.92rem}
+  #feedback{min-height:1.4em;margin:12px 0 0;color:#a7f3c0;font-weight:600}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  ol{list-style:none;margin:0;padding:0}
+  li{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line)}
+  li:first-child{border-top:0}
+  li.resolved{opacity:.62}
+  li.resolved .title{text-decoration:line-through}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#123a7d;font-weight:800;margin-right:8px;white-space:nowrap}
+  .badge.p1{background:#7d1220}.badge.p2{background:#7d4a12}.badge.p3{background:#665c10}.badge.p4{background:#123a7d}
+  .meta,.breakdown{display:block;color:var(--muted);margin-top:4px;font-size:.94rem}
+  .breakdown{font-size:.86rem}
+  .actions{display:flex;gap:8px;align-items:flex-start}
+  footer{color:var(--muted);font-size:.92rem;margin:20px 0 8px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SME Incident Triage</h1>
+    <p>By <b>HACK-BLACKSITE</b>. Report an incident and it is scored, de-duplicated and ranked instantly with transparent rules that run entirely in your browser. A person always makes the final decision.</p>
+  </header>
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><b id="stat-open">0</b><span>Open incidents</span></div>
+    <div class="stat"><b id="stat-resolved">0</b><span>Resolved</span></div>
+    <div class="stat"><b id="stat-people">0</b><span>People affected (open)</span></div>
+    <div class="stat"><b id="stat-top">—</b><span>Top priority</span></div>
+  </section>
+  <section class="card">
+    <h2>New incident</h2>
+    <form id="form">
+      <div class="grid">
+        <label>Title
+          <input id="title" name="title" required maxlength="120" autocomplete="off" placeholder="e.g. POS terminals offline" value="POS terminals offline">
+        </label>
+        <label>Branch / zone
+          <input id="zone" name="zone" required maxlength="80" autocomplete="off" placeholder="e.g. Tocumen" value="Tocumen">
+        </label>
+        <label>Category
+          <select id="category" name="category">
+            <option value="safety">Safety</option>
+            <option value="health">Health</option>
+            <option value="water">Water</option>
+            <option value="power" selected>Power</option>
+            <option value="transport">Transport</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>Urgency
+          <select id="urgency" name="urgency">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high" selected>High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </label>
+        <label>People affected
+          <input id="people" name="people" type="number" required min="1" max="100000" step="1" inputmode="numeric" value="25">
+        </label>
+      </div>
+      <p class="hint" id="hint"></p>
+      <button type="submit">Add &amp; triage</button>
+      <p id="feedback" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+  <section class="card">
+    <div class="row">
+      <h2>Prioritized queue</h2>
+      <button type="button" class="secondary small" id="reset">Reset sample data</button>
+    </div>
+    <ol id="queue"></ol>
+    <p id="empty" hidden>No incidents yet. Add the first one above.</p>
+  </section>
+  <footer>Prototype: scoring, duplicate detection and owner suggestions are rule-based and run on this device. There is no server, account or AI API call in this version, and your reports stay in this browser (localStorage).</footer>
+</main>
+<noscript><p style="padding:24px">SME Incident Triage needs JavaScript enabled to score and rank incidents.</p></noscript>
+<script>
+'use strict';
+const URGENCY = {low:1, medium:3, high:6, critical:10};
+const CATEGORY = {safety:5, health:5, water:4, power:3, transport:2, other:1};
+const OWNER = {safety:'Security & facilities', health:'People & safety', water:'Facilities', power:'IT & facilities', transport:'Operations', other:'Operations triage'};
+const KEY = 'sme-triage-v2';
+const LEGACY_KEY = 'sme-triage';
+const $ = id => document.getElementById(id);
+let storageOK = true;
+let categoryTouched = false;
+function seed(){
+  return [
+    {id:1,title:'No water since morning',zone:'Pedregal',category:'water',urgency:'critical',people:120,status:'open',reports:1},
+    {id:2,title:'Street light out near market',zone:'Tocumen',category:'safety',urgency:'high',people:40,status:'open',reports:1},
+    {id:3,title:'Bus stop sign damaged',zone:'Tocumen',category:'transport',urgency:'low',people:10,status:'open',reports:1}
+  ];
+}
+function clampPeople(value){
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(100000, Math.max(1, n)) : 1;
+}
+function cleanText(value, max){
+  return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+}
+function normalize(value){
+  return cleanText(value, 200).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function keyOf(item){
+  return normalize(item.title) + '|' + normalize(item.zone) + '|' + item.category;
+}
+function sanitize(raw){
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  const seen = new Set();
+  raw.forEach((r, i) => {
+    if (!r || typeof r !== 'object') return;
+    const title = cleanText(r.title, 120);
+    const zone = cleanText(r.zone, 80);
+    if (!title || !zone) return;
+    let id = Number(r.id);
+    if (!Number.isFinite(id) || seen.has(id)) id = Date.now() + i;
+    seen.add(id);
+    out.push({
+      id, title, zone,
+      category: Object.hasOwn(CATEGORY, r.category) ? r.category : 'other',
+      urgency: Object.hasOwn(URGENCY, r.urgency) ? r.urgency : 'medium',
+      people: clampPeople(r.people),
+      status: r.status === 'resolved' ? 'resolved' : 'open',
+      reports: Math.max(1, Math.round(Number(r.reports)) || 1)
+    });
+  });
+  return out;
+}
+function mergeInto(target, source){
+  target.reports += source.reports;
+  target.people = Math.max(target.people, source.people);
+  if (URGENCY[source.urgency] > URGENCY[target.urgency]) target.urgency = source.urgency;
+}
+function mergeDuplicates(list){
+  const openByKey = new Map();
+  const out = [];
+  for (const item of list){
+    if (item.status !== 'open'){ out.push(item); continue; }
+    const existing = openByKey.get(keyOf(item));
+    if (existing) mergeInto(existing, item);
+    else { openByKey.set(keyOf(item), item); out.push(item); }
+  }
+  return out;
+}
+function load(){
+  try {
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
+    if (raw === null) return seed();
+    const parsed = sanitize(JSON.parse(raw));
+    return parsed ? mergeDuplicates(parsed) : seed();
+  } catch {
+    storageOK = false;
+    return seed();
+  }
+}
+let items = load();
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(items)); }
+  catch { storageOK = false; }
+}
+function score(item){
+  return URGENCY[item.urgency] * 10 + CATEGORY[item.category] * 5 + Math.min(item.people, 100);
+}
+function priority(value){
+  if (value >= 150) return ['p1', 'P1 · Critical'];
+  if (value >= 90) return ['p2', 'P2 · High'];
+  if (value >= 50) return ['p3', 'P3 · Medium'];
+  return ['p4', 'P4 · Low'];
+}
+function feedback(message){ $('feedback').textContent = message; }
+function render(){
+  items.sort((a, b) => (a.status !== 'open') - (b.status !== 'open') || score(b) - score(a) || a.id - b.id);
+  const queue = $('queue');
+  queue.replaceChildren();
+  for (const item of items){
+    const value = score(item);
+    const levelLabel = priority(value);
+    const li = document.createElement('li');
+    if (item.status === 'resolved') li.className = 'resolved';
+    const main = document.createElement('div');
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + levelLabel[0];
+    badge.textContent = value + ' · ' + levelLabel[1];
+    const title = document.createElement('strong');
+    title.className = 'title';
+    title.textContent = item.title;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = item.zone + ' · ' + item.category + ' · ' + item.urgency + ' · ' + item.people + ' affected · ' + item.reports + (item.reports === 1 ? ' report' : ' reports') + ' · Suggested owner: ' + OWNER[item.category] + ' · ' + item.status;
+    const breakdown = document.createElement('span');
+    breakdown.className = 'breakdown';
+    breakdown.textContent = 'Score = urgency ' + (URGENCY[item.urgency] * 10) + ' + category ' + (CATEGORY[item.category] * 5) + ' + people ' + Math.min(item.people, 100) + ' (people capped at 100)';
+    main.append(badge, title, meta, breakdown);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'small';
+    toggle.textContent = item.status === 'open' ? 'Resolve' : 'Reopen';
+    toggle.setAttribute('aria-label', toggle.textContent + ': ' + item.title);
+    toggle.addEventListener('click', () => {
+      item.status = item.status === 'open' ? 'resolved' : 'open';
+      save(); render();
+      feedback('"' + item.title + '" is now ' + item.status + '.');
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'secondary small';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', 'Delete: ' + item.title);
+    remove.addEventListener('click', () => {
+      items = items.filter(other => other.id !== item.id);
+      save(); render();
+      feedback('Deleted "' + item.title + '".');
+    });
+    actions.append(toggle, remove);
+    li.append(main, actions);
+    queue.append(li);
+  }
+  const open = items.filter(item => item.status === 'open');
+  $('stat-open').textContent = open.length;
+  $('stat-resolved').textContent = items.length - open.length;
+  $('stat-people').textContent = open.reduce((sum, item) => sum + item.people, 0);
+  $('stat-top').textContent = open.length ? score(open[0]) + ' · ' + open[0].title : '—';
+  $('empty').hidden = items.length > 0;
+}
+const SUGGESTIONS = [
+  ['safety', /\b(fire|smoke|theft|robbery|unsafe|security|alarm)\b/i],
+  ['health', /\b(sick|ill|injur\w*|medical|health|fever)\b/i],
+  ['water', /\b(water|leak|pipe|flood|sewage)\b/i],
+  ['power', /\b(power|electric|electricity|blackout|outage|pos)\b/i],
+  ['transport', /\b(bus|road|traffic|transport|vehicle)\b/i]
+];
+$('title').addEventListener('input', event => {
+  if (categoryTouched) return;
+  const match = SUGGESTIONS.find(entry => entry[1].test(event.target.value));
+  if (match){
+    $('category').value = match[0];
+    $('hint').textContent = 'Suggested category: ' + match[0] + ' (rule-based, on this device). You can change it.';
+  } else {
+    $('hint').textContent = '';
+  }
+});
+$('category').addEventListener('change', () => { categoryTouched = true; $('hint').textContent = ''; });
+$('form').addEventListener('submit', event => {
+  event.preventDefault();
+  const title = cleanText($('title').value, 120);
+  const zone = cleanText($('zone').value, 80);
+  if (!title || !zone){
+    feedback('Title and branch / zone are required.');
+    $(title ? 'zone' : 'title').focus();
+    return;
+  }
+  const candidate = {
+    id: Date.now(), title, zone,
+    category: $('category').value,
+    urgency: $('urgency').value,
+    people: clampPeople($('people').value),
+    status: 'open', reports: 1
+  };
+  const existing = items.find(item => item.status === 'open' && keyOf(item) === keyOf(candidate));
+  if (existing){
+    mergeInto(existing, candidate);
+    save(); render();
+    feedback('Duplicate detected: merged into "' + existing.title + '" (' + existing.reports + ' reports, score ' + score(existing) + '). No new queue entry was created.');
+  } else {
+    items.push(candidate);
+    save(); render();
+    feedback('Added "' + title + '" with score ' + score(candidate) + ' (' + priority(score(candidate))[1] + '). Suggested owner: ' + OWNER[candidate.category] + '.');
+  }
+  $('title').value = '';
+  $('hint').textContent = '';
+  categoryTouched = false;
+  $('title').focus();
+});
+$('reset').addEventListener('click', () => {
+  if (!confirm('Reset sample data? This replaces the incidents saved in this browser with the 3 sample incidents.')) return;
+  items = seed();
+  save(); render();
+  feedback('Sample data restored.');
+});
+save();
 render();
-</script></body></html>
+if (!storageOK) feedback('Browser storage is unavailable, so changes will not persist after reload.');
+</script>
+</body>
+</html>
