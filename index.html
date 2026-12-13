@@ -113,7 +113,7 @@ const KEY = 'sme-triage-v2';
 const LEGACY_KEY = 'sme-triage';
 const $ = id => document.getElementById(id);
 let storageOK = true;
-let categoryTouched = false;
+let categoryTouched = false; let resetArmed = false;
 function seed(){
   return [
     {id:1,title:'No water since morning',zone:'Pedregal',category:'water',urgency:'critical',people:120,status:'open',reports:1},
@@ -305,7 +305,7 @@ $('form').addEventListener('submit', event => {
   $('title').focus();
 });
 $('reset').addEventListener('click', () => {
-  if (!confirm('Reset sample data? This replaces the incidents saved in this browser with the 3 sample incidents.')) return;
+  if (!resetArmed){ resetArmed = true; $('reset').textContent = 'Click again to confirm reset'; feedback('Click the reset button again to replace saved incidents with the 3 sample incidents.'); setTimeout(() => { resetArmed = false; $('reset').textContent = 'Reset sample data'; }, 5000); return; } resetArmed = false; $('reset').textContent = 'Reset sample data';
   items = seed();
   save(); render();
   feedback('Sample data restored.');
